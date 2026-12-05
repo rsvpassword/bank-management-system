@@ -1,15 +1,16 @@
 import socket
+import sys
+
+# 【新增】强制 Python 标准输入输出使用 UTF-8，防止 Windows 控制台输入中文报错或乱码
+if sys.platform == 'win32':
+    try:
+        sys.stdout.reconfigure(encoding='utf-8')
+        sys.stdin.reconfigure(encoding='utf-8')
+    except AttributeError:
+        pass # 兼容旧版 Python
 
 HOST = '127.0.0.1'
 PORT = 8888
-
-def safe_decode(raw: bytes) -> str:
-    for enc in ('utf-8', 'gbk', 'gb18030'):
-        try:
-            return raw.decode(enc)
-        except UnicodeDecodeError:
-            continue
-    return raw.decode('utf-8', errors='replace')
 
 def recv_response(sock):
     lines = []
@@ -21,17 +22,16 @@ def recv_response(sock):
         buf += data
         while b'\n' in buf:
             line, buf = buf.split(b'\n', 1)
-            line = safe_decode(line).rstrip('\r')
-            if line == '###END###':
+            # 【修改】统一使用 UTF-8 解码，容错处理去掉多重猜测
+            line_str = line.decode('utf-8', errors='replace').rstrip('\r')
+            if line_str == '###END###':
                 return '\n'.join(lines)
-            lines.append(line)
+            lines.append(line_str)
     return '\n'.join(lines)
 
 def send_cmd(sock, cmd):
-    try:
-        data = cmd.encode('gbk')
-    except UnicodeEncodeError:
-        data = cmd.encode('utf-8')
+    # 【修改】强制使用 UTF-8 编码发送，不再尝试 GBK
+    data = cmd.encode('utf-8')
     sock.sendall(data + b'\n')
     resp = recv_response(sock)
     print(resp)
